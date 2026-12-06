@@ -13,7 +13,7 @@ interface NativeSoundEffectModule {
 
 const SoundEffectModule = NativeModules.SoundEffectModule as NativeSoundEffectModule | undefined
 
-export const isSoundEffectSupported = Platform.OS == 'ios' &&
+export const isSoundEffectSupported = (Platform.OS == 'ios' || Platform.OS == 'android') &&
   (typeof SoundEffectModule?.updateConfig == 'function' || typeof SoundEffectModule?.updateEqualizerConfig == 'function')
 
 export const updateNativeSoundEffectConfig = async(config: SoundEffectConfig) => {
