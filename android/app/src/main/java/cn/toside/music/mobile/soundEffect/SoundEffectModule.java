@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.audiofx.EnvironmentalReverb;
 import android.media.audiofx.Equalizer;
 import android.os.Build;
 import android.util.Log;
@@ -14,6 +15,8 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
+import com.guichaguri.trackplayer.service.LXAudioSession;
+import com.guichaguri.trackplayer.service.LXSoundEffectAudioProcessor;
 
 /**
  * Android 音效桥接。
@@ -32,6 +35,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   };
 
   private Equalizer equalizer;
+  private EnvironmentalReverb environmentalReverb;
   private boolean invalidated = false;
   private int sessionId = FALLBACK_SESSION_ID;
   private ReadableMap currentConfig;
@@ -39,7 +43,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private int softwareReverbPreset = 0;
   private boolean softwarePannerEnabled = false;
   private int softwarePannerSoundR = 5;
-  private boolean softwareDspWarned = false;
 
   private final BroadcastReceiver sessionReceiver = new BroadcastReceiver() {
     @Override
@@ -153,6 +156,8 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   }
 
   private int getEffectSessionId() {
+    int liveSessionId = LXAudioSession.getSessionId();
+    if (liveSessionId > 0) return liveSessionId;
     return sessionId > 0 ? sessionId : FALLBACK_SESSION_ID;
   }
 
@@ -189,7 +194,77 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
         : "";
     softwareReverbEnabled = enabled && fileName != null && !fileName.isEmpty();
     softwareReverbPreset = softwareReverbEnabled ? mapReverbPreset(fileName) : 0;
+
+    if (!softwareReverbEnabled) {
+      disableEnvironmentalReverb();
+    } else {
+      ensureEnvironmentalReverb();
+      if (environmentalReverb != null) {
+        try {
+          configureEnvironmentalReverb(fileName);
+          environmentalReverb.setEnabled(true);
+        } catch (Throwable err) {
+          Log.w(TAG, "EnvironmentalReverb failed: " + err.getMessage());
+        }
+      }
+    }
     updateSoftwareDsp();
+  }
+
+  private void disableEnvironmentalReverb() {
+    if (environmentalReverb == null) return;
+    try {
+      environmentalReverb.setEnabled(false);
+    } catch (Throwable ignored) {
+      // ignore
+    }
+  }
+
+  private void ensureEnvironmentalReverb() {
+    if (environmentalReverb != null) return;
+    try {
+      environmentalReverb = new EnvironmentalReverb(0, getEffectSessionId());
+    } catch (Throwable err) {
+      Log.w(TAG, "EnvironmentalReverb unavailable: " + err.getMessage());
+      environmentalReverb = null;
+    }
+  }
+
+  private void configureEnvironmentalReverb(String fileName) {
+    String name = fileName.toLowerCase();
+    long decayMs = 2200;
+    short roomLevel = -1400;
+    short reverbLevel = -450;
+    if (name.contains("church")) {
+      decayMs = 5200;
+      roomLevel = -700;
+      reverbLevel = -200;
+    } else if (name.contains("hall") || name.contains("matrix")) {
+      decayMs = 3800;
+      roomLevel = -1000;
+      reverbLevel = -300;
+    } else if (name.contains("cinema") || name.contains("dining") || name.contains("spring")) {
+      decayMs = 3000;
+      roomLevel = -1200;
+      reverbLevel = -380;
+    } else if (name.contains("restaurant") || name.contains("living")) {
+      decayMs = 2400;
+      roomLevel = -1500;
+      reverbLevel = -500;
+    } else if (name.contains("telephone")) {
+      decayMs = 700;
+      roomLevel = -2200;
+      reverbLevel = -800;
+    }
+    environmentalReverb.setDecayTime(decayMs);
+    environmentalReverb.setRoomLevel(roomLevel);
+    environmentalReverb.setReverbLevel(reverbLevel);
+    environmentalReverb.setDensity((short) 1000);
+    environmentalReverb.setDiffusion((short) 1000);
+    environmentalReverb.setDecayHFRatio((short) 850);
+    environmentalReverb.setDecayLFRatio((short) 950);
+    environmentalReverb.setReflectionsLevel((short) -1200);
+    environmentalReverb.setReflectionsDelay(20);
   }
 
   private static int mapReverbPreset(String fileName) {
@@ -212,14 +287,10 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private void updateSoftwareDsp() {
     try {
-      Class<?> processor = Class.forName("com.guichaguri.trackplayer.service.LXSoundEffectAudioProcessor");
-      processor.getMethod("updateConfig", boolean.class, int.class, boolean.class, int.class)
-          .invoke(null, softwareReverbEnabled, softwareReverbPreset, softwarePannerEnabled, softwarePannerSoundR);
+      LXSoundEffectAudioProcessor.updateConfig(
+          softwareReverbEnabled, softwareReverbPreset, softwarePannerEnabled, softwarePannerSoundR);
     } catch (Throwable err) {
-      if (!softwareDspWarned) {
-        softwareDspWarned = true;
-        Log.w(TAG, "Software DSP unavailable: " + err.getMessage());
-      }
+      Log.w(TAG, "Software DSP update failed: " + err.getMessage());
     }
   }
 
@@ -237,12 +308,21 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   }
 
   private void releaseEffects() {
-    if (equalizer == null) return;
-    try {
-      equalizer.release();
-    } catch (Throwable ignored) {
-      // ignore
+    if (equalizer != null) {
+      try {
+        equalizer.release();
+      } catch (Throwable ignored) {
+        // ignore
+      }
+      equalizer = null;
     }
-    equalizer = null;
+    if (environmentalReverb != null) {
+      try {
+        environmentalReverb.release();
+      } catch (Throwable ignored) {
+        // ignore
+      }
+      environmentalReverb = null;
+    }
   }
 }
