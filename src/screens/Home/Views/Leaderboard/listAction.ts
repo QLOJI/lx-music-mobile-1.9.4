@@ -1,7 +1,6 @@
-import { createList, setTempList } from '@/core/list'
-import { playList } from '@/core/player/player'
+import { createList } from '@/core/list'
+import { refreshDefaultList, stageOnlineListToDefault } from '@/core/playListToDefault'
 import { getListDetail, getListDetailAll } from '@/core/leaderboard'
-import { LIST_IDS } from '@/config/constant'
 import listState from '@/store/list/state'
 import syncSourceList from '@/core/syncSourceList'
 import { confirmDialog, toMD5, toast } from '@/utils/tools'
@@ -10,25 +9,17 @@ import { confirmDialog, toMD5, toast } from '@/utils/tools'
 const getListId = (id: string) => `board__${id}`
 
 export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], index = 0) => {
-  let isPlayingList = false
   // console.log(list)
   const listId = getListId(id)
   if (!list?.length) list = (await getListDetail(id, 1)).list
   if (list?.length) {
-    await setTempList(listId, [...list])
-    void playList(LIST_IDS.TEMP, index)
-    isPlayingList = true
+    // 先把点击歌曲所在的排行榜（当前已加载部分）并入试听列表顶部并开始播放
+    await stageOnlineListToDefault(listId, [...list], index)
   }
   const fullList = await getListDetailAll(id)
   if (!fullList.length) return
-  if (isPlayingList) {
-    if (listState.tempListMeta.id == listId) {
-      await setTempList(listId, [...fullList])
-    }
-  } else {
-    await setTempList(listId, [...fullList])
-    void playList(LIST_IDS.TEMP, index)
-  }
+  // 全量拉取完成后原位扩容顶部这一段（若期间已切到其它列表则自动跳过）
+  await refreshDefaultList(listId, [...fullList])
 }
 
 export const handleCollect = async(id: string, name: string, source: LX.OnlineSource) => {
