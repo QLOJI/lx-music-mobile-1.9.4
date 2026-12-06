@@ -36,9 +36,9 @@ public final class LXSoundEffectAudioProcessor extends BaseAudioProcessor {
   private int encoding = C.ENCODING_INVALID;
   private int channelCount = 0;
 
-  private final float[][] combBuffers = new float[2][4];
+  private final float[][][] combBuffers = new float[2][4][];
   private final int[][] combPositions = new int[2][4];
-  private final float[][] allpassBuffers = new float[2][2];
+  private final float[][][] allpassBuffers = new float[2][2][];
   private final int[][] allpassPositions = new int[2][2];
   private int[] combDelays = new int[4];
   private int[] allpassDelays = new int[2];
@@ -136,6 +136,7 @@ public final class LXSoundEffectAudioProcessor extends BaseAudioProcessor {
       }
     }
     inputBuffer.position(inputBuffer.limit());
+    output.position(frames * frameSize);
     output.flip();
   }
 
