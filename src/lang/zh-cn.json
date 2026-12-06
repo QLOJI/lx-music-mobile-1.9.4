@@ -564,5 +564,5 @@
   "setting_play_sound_effect_remove_preset_title": "删除预设",
   "setting_play_sound_effect_remove_preset_message": "确定要删除预设“{name}”吗？",
   "setting_play_sound_effect_preset_limit": "最多只能保存 {num} 个自定义预设",
-  "setting_play_sound_effect_tip": "当前已接入环境音效、10 段均衡器、升降调与 3D 环绕设置。Android 端使用系统 AudioEffect 处理均衡器、混响与环绕；不同设备对全局音效的支持不同，升降调在 Android 上可能不生效。"
+  "setting_play_sound_effect_tip": "当前已接入环境音效、10 段均衡器、升降调与 3D 环绕设置。Android 端通过 ExoPlayer 音频会话应用均衡器、混响、环绕与升降调；不同设备/车机的音效硬件支持不同，听感会有差异。"
 }

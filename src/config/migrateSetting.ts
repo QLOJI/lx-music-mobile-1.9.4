@@ -55,6 +55,14 @@ export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
   if (setting.version == '2.0') setting.version = '2.1'
   if (setting.version == '2.1') {
     if (setting['player.isEnableAudioOffload']) setting['player.isEnableAudioOffload'] = false
+    setting.version = '2.2'
+  }
+  if (setting.version == '2.2') {
+    // 旧版默认 128k，升级后默认使用最高可用音质，再按降级链回退。
+    if (setting['player.playQuality'] == '128k' || !setting['player.playQuality']) {
+      setting['player.playQuality'] = 'master'
+    }
+    setting.version = '2.3'
   }
   return setting
 }

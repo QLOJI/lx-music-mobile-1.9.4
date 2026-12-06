@@ -564,5 +564,5 @@
   "setting_play_sound_effect_remove_preset_title": "Remove Preset",
   "setting_play_sound_effect_remove_preset_message": "Remove preset \"{name}\"?",
   "setting_play_sound_effect_preset_limit": "You can save up to {num} custom presets",
-  "setting_play_sound_effect_tip": "Environment effects, 10-band EQ, pitch shift, and 3D surround are wired in. Android uses the system AudioEffect chain for EQ, reverb, and surround. Support for global audio effects varies by device, and pitch shift may not take effect on Android."
+  "setting_play_sound_effect_tip": "Environment effects, 10-band EQ, pitch shift, and 3D surround are wired in. On Android they are applied to the ExoPlayer audio session; hardware support varies by device/head unit, so the perceived result may differ."
 }

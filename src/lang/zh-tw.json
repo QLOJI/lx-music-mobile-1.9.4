@@ -564,5 +564,5 @@
   "setting_play_sound_effect_remove_preset_title": "刪除預設",
   "setting_play_sound_effect_remove_preset_message": "確定要刪除預設「{name}」嗎？",
   "setting_play_sound_effect_preset_limit": "最多只能保存 {num} 個自訂預設",
-  "setting_play_sound_effect_tip": "目前已接入環境音效、10 段等化器、升降調與 3D 環繞設定。Android 端使用系統 AudioEffect 處理等化器、殘響與環繞；不同裝置對全域音效的支援不同，升降調在 Android 上可能不生效。"
+  "setting_play_sound_effect_tip": "目前已接入環境音效、10 段等化器、升降調與 3D 環繞設定。Android 端透過 ExoPlayer 音訊工作階段套用等化器、殘響、環繞與升降調；不同裝置/車機的音效硬體支援不同，聽感會有差異。"
 }
