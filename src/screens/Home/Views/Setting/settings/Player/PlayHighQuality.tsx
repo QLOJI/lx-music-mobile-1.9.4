@@ -9,12 +9,12 @@ import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 
 const QUALITY_OPTIONS: Array<{ id: LX.Quality, name: string }> = [
-  { id: 'master', name: 'Master' },
-  { id: 'atmos', name: 'Atmos' },
-  { id: 'flac24bit', name: '24bit' },
-  { id: 'flac', name: 'SQ' },
-  { id: '320k', name: 'HQ' },
   { id: '128k', name: '128K' },
+  { id: '320k', name: '320K' },
+  { id: 'flac', name: 'Flac' },
+  { id: 'flac24bit', name: '24bitFlac' },
+  { id: 'atmos', name: 'Atmos' },
+  { id: 'master', name: 'Master' },
 ]
 
 const useActive = (id: LX.Quality) => {
