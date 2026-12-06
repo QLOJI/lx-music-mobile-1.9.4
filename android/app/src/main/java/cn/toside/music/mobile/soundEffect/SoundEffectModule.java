@@ -4,10 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.media.audiofx.EnvironmentalReverb;
 import android.media.audiofx.Equalizer;
-import android.media.audiofx.PresetReverb;
-import android.media.audiofx.Virtualizer;
 import android.os.Build;
 import android.util.Log;
 
@@ -19,18 +16,11 @@ import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 
 /**
- * Android 端音效桥接。
+ * Android 音效桥接。
  *
- * Android 没有与 iOS AVAudioMix 等价的逐样本处理入口，这里使用系统的
- * AudioEffect 链路做可用范围内的等价实现：
- * - 10 段 EQ -> android.media.audiofx.Equalizer（按设备实际频段自动映射）
- * - 环境音效 -> PresetReverb（按 IR 名称映射到系统混响预设）
- * - 3D 环绕 -> Virtualizer
- * - 升降调 Android 系统 AudioEffect 不提供，保留设置但不处理
- *
- * AudioEffect 优先挂到 ExoPlayer 的真实 AudioTrack session（由 TrackPlayer 的
- * LXAudioSession 广播过来），拿不到时才退回全局输出 mix。
- * 需要 MODIFY_AUDIO_SETTINGS 权限；部分车机不开放音效时静默跳过，不影响播放。
+ * 均衡器走系统 Equalizer，挂到 ExoPlayer 的真实 AudioTrack session；
+ * 环境混响与 3D 环绕交给 TrackPlayer 音频链里的 LXSoundEffectAudioProcessor
+ * 做 PCM 处理，避免部分车机/ROM 直接忽略 AudioEffect。
  */
 public class SoundEffectModule extends ReactContextBaseJavaModule {
   private static final String TAG = "LXSoundEffect";
@@ -42,9 +32,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   };
 
   private Equalizer equalizer;
-  private PresetReverb reverb;
-  private EnvironmentalReverb environmentalReverb;
-  private Virtualizer virtualizer;
   private boolean invalidated = false;
   private int sessionId = FALLBACK_SESSION_ID;
   private ReadableMap currentConfig;
@@ -99,7 +86,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
         try {
           applyConfig(config);
         } catch (Throwable err) {
-          // 车机/部分 ROM 不允许音效，不要因此阻断播放。
           Log.w(TAG, "updateConfig failed: " + err.getMessage());
         }
       }
@@ -122,14 +108,9 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   }
 
   private void applyConfig(ReadableMap config) {
-    ReadableMap equalizerConfig = getMap(config, "equalizer");
-    ReadableMap convolutionConfig = getMap(config, "convolution");
-    ReadableMap pannerConfig = getMap(config, "panner");
-
-    applyEqualizer(equalizerConfig);
-    applyConvolution(convolutionConfig);
-    applyPanner(pannerConfig);
-    // pitchShifter 在 Android AudioEffect 中没有等价实现，忽略。
+    applyEqualizer(getMap(config, "equalizer"));
+    applyConvolution(getMap(config, "convolution"));
+    applyPanner(getMap(config, "panner"));
   }
 
   private static ReadableMap getMap(ReadableMap map, String key) {
@@ -202,111 +183,30 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private void applyConvolution(ReadableMap config) {
     if (config == null) return;
-
     boolean enabled = config.hasKey("enabled") && config.getBoolean("enabled");
     String fileName = config.hasKey("fileName") && !config.isNull("fileName")
         ? config.getString("fileName")
         : "";
     softwareReverbEnabled = enabled && fileName != null && !fileName.isEmpty();
     softwareReverbPreset = softwareReverbEnabled ? mapReverbPreset(fileName) : 0;
-    // 系统混响在部分车机上会被静默忽略，统一交给 PCM 处理器，避免双重混响。
-    if (reverb != null) {
-      try {
-        reverb.setEnabled(false);
-      } catch (Throwable ignored) {
-        // ignore
-      }
-    }
-    if (environmentalReverb != null) {
-      try {
-        environmentalReverb.setEnabled(false);
-      } catch (Throwable ignored) {
-        // ignore
-      }
-    }
     updateSoftwareDsp();
   }
 
-  private void configureEnvironmentalReverb(String fileName) {
+  private static int mapReverbPreset(String fileName) {
     String name = fileName.toLowerCase();
-    long decayMs = 1800;
-    short roomLevel = -1600;
-    short reverbLevel = -500;
-    if (name.contains("church") || name.contains("largehall")) {
-      decayMs = 5200;
-      roomLevel = -900;
-      reverbLevel = -250;
-    } else if (name.contains("hall") || name.contains("matrix")) {
-      decayMs = 3600;
-      roomLevel = -1200;
-      reverbLevel = -350;
-    } else if (name.contains("cinema") || name.contains("dining") || name.contains("spring")) {
-      decayMs = 2800;
-      roomLevel = -1400;
-      reverbLevel = -450;
-    } else if (name.contains("restaurant") || name.contains("living")) {
-      decayMs = 2100;
-      roomLevel = -1700;
-      reverbLevel = -600;
-    } else if (name.contains("telephone")) {
-      decayMs = 650;
-      roomLevel = -2400;
-      reverbLevel = -900;
-    }
-    environmentalReverb.setDecayTime(decayMs);
-    environmentalReverb.setRoomLevel(roomLevel);
-    environmentalReverb.setReverbLevel(reverbLevel);
-    environmentalReverb.setDensity((short) 1000);
-    environmentalReverb.setDiffusion((short) 1000);
-    environmentalReverb.setDecayHFRatio((short) 850);
-    environmentalReverb.setDecayLFRatio((short) 950);
-    environmentalReverb.setReflectionsLevel((short) -1200);
-    environmentalReverb.setReflectionsDelay(20);
-  }
-
-  private void ensureReverb() {
-    if (environmentalReverb != null || reverb != null) return;
-    try {
-      environmentalReverb = new EnvironmentalReverb(0, getEffectSessionId());
-      return;
-    } catch (Throwable err) {
-      Log.w(TAG, "EnvironmentalReverb unavailable: " + err.getMessage());
-      environmentalReverb = null;
-    }
-    try {
-      reverb = new PresetReverb(0, getEffectSessionId());
-    } catch (Throwable err) {
-      Log.w(TAG, "PresetReverb unavailable: " + err.getMessage());
-      reverb = null;
-    }
-  }
-
-  private static short mapReverbPreset(String fileName) {
-    String name = fileName.toLowerCase();
-    if (name.contains("telephone")) return PresetReverb.PRESET_NONE;
-    if (name.contains("church") || name.contains("largehall")) return PresetReverb.PRESET_LARGEHALL;
-    if (name.contains("hall") || name.contains("matrix")) return PresetReverb.PRESET_MEDIUMHALL;
-    if (name.contains("cinema") || name.contains("dining") || name.contains("spring")) {
-      return PresetReverb.PRESET_LARGEROOM;
-    }
-    if (name.contains("restaurant") || name.contains("living")) return PresetReverb.PRESET_MEDIUMROOM;
-    if (name.contains("s3_r1") || name.contains("stereo")) return PresetReverb.PRESET_PLATE;
-    return PresetReverb.PRESET_SMALLROOM;
+    if (name.contains("telephone")) return 0;
+    if (name.contains("church") || name.contains("largehall")) return 6;
+    if (name.contains("hall") || name.contains("matrix")) return 4;
+    if (name.contains("cinema") || name.contains("dining") || name.contains("spring")) return 3;
+    if (name.contains("restaurant") || name.contains("living")) return 2;
+    if (name.contains("s3_r1") || name.contains("stereo")) return 5;
+    return 1;
   }
 
   private void applyPanner(ReadableMap config) {
     if (config == null) return;
-
     softwarePannerEnabled = config.hasKey("enabled") && config.getBoolean("enabled");
     softwarePannerSoundR = config.hasKey("soundR") ? config.getInt("soundR") : 5;
-    // 系统 Virtualizer 已废弃且车机经常不支持，统一走 PCM 立体声扩展。
-    if (virtualizer != null) {
-      try {
-        virtualizer.setEnabled(false);
-      } catch (Throwable ignored) {
-        // ignore
-      }
-    }
     updateSoftwareDsp();
   }
 
@@ -320,17 +220,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
         softwareDspWarned = true;
         Log.w(TAG, "Software DSP unavailable: " + err.getMessage());
       }
-    }
-  }
-
-  @SuppressWarnings("deprecation")
-  private void ensureVirtualizer() {
-    if (virtualizer != null) return;
-    try {
-      virtualizer = new Virtualizer(0, getEffectSessionId());
-    } catch (Throwable err) {
-      Log.w(TAG, "Virtualizer unavailable: " + err.getMessage());
-      virtualizer = null;
     }
   }
 
@@ -348,25 +237,12 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   }
 
   private void releaseEffects() {
-    release(equalizer);
-    release(reverb);
-    release(environmentalReverb);
-    release(virtualizer);
-    equalizer = null;
-    reverb = null;
-    environmentalReverb = null;
-    virtualizer = null;
-  }
-
-  private static void release(Object effect) {
-    if (effect == null) return;
+    if (equalizer == null) return;
     try {
-      if (effect instanceof Equalizer) ((Equalizer) effect).release();
-      else if (effect instanceof PresetReverb) ((PresetReverb) effect).release();
-      else if (effect instanceof EnvironmentalReverb) ((EnvironmentalReverb) effect).release();
-      else if (effect instanceof Virtualizer) ((Virtualizer) effect).release();
+      equalizer.release();
     } catch (Throwable ignored) {
       // ignore
     }
+    equalizer = null;
   }
 }
