@@ -103,7 +103,13 @@ def verName = npmPackageJson["version"]
 def applicationName = npmPackageJson["name"]
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
-def hasReleaseKeystore = project.hasProperty('MYAPP_UPLOAD_STORE_FILE') || keystorePropertiesFile.exists()
+def propOrEmpty = { String name -> (project.findProperty(name) ?: '').toString().trim() }
+def hasEnvKeystore =
+    !propOrEmpty('MYAPP_UPLOAD_STORE_FILE').isEmpty() &&
+    !propOrEmpty('MYAPP_UPLOAD_STORE_PASSWORD').isEmpty() &&
+    !propOrEmpty('MYAPP_UPLOAD_KEY_ALIAS').isEmpty() &&
+    !propOrEmpty('MYAPP_UPLOAD_KEY_PASSWORD').isEmpty()
+def hasReleaseKeystore = hasEnvKeystore || keystorePropertiesFile.exists()
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -130,11 +136,11 @@ android {
     }
     signingConfigs {
         release {
-            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {
-                storeFile file(MYAPP_UPLOAD_STORE_FILE)
-                storePassword MYAPP_UPLOAD_STORE_PASSWORD
-                keyAlias MYAPP_UPLOAD_KEY_ALIAS
-                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
+            if (hasEnvKeystore) {
+                storeFile file(propOrEmpty('MYAPP_UPLOAD_STORE_FILE'))
+                storePassword propOrEmpty('MYAPP_UPLOAD_STORE_PASSWORD')
+                keyAlias propOrEmpty('MYAPP_UPLOAD_KEY_ALIAS')
+                keyPassword propOrEmpty('MYAPP_UPLOAD_KEY_PASSWORD')
             } else if (keystorePropertiesFile.exists()) {
                 def keystoreProperties = new Properties()
                 keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
