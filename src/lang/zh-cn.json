@@ -525,7 +525,7 @@
   "setting_play_sound_effect_environment_origin_gain": "原始音频增益",
   "setting_play_sound_effect_environment_effect_gain": "环境音效增益",
   "setting_play_sound_effect_pitch": "音调升降调节",
-  "setting_play_sound_effect_pitch_tip": "此功能会实时处理音频数据，因此会带来额外的 CPU 开销。\n\n如果设备性能不足，极端参数下可能出现短暂爆音、拖尾或卡顿。此时建议先恢复到 1.00x 或暂停片刻再继续播放。\n\n当前 iOS 原生 FLAC 与 TrackPlayer 链路已尽量对齐桌面端参数，但底层处理链路不同，听感上仍可能存在轻微差异。",
+  "setting_play_sound_effect_pitch_tip": "此功能会实时处理音频数据，因此会带来额外的 CPU 开销。\n\n如果设备性能不足，极端参数下可能出现短暂爆音、拖尾或卡顿。此时建议先恢复到 1.00x 或暂停片刻再继续播放。\n\n不同设备的音效实现链路不同，听感上可能存在差异。",
   "setting_play_sound_effect_surround": "3D 立体环绕（需使用耳机）",
   "setting_play_sound_effect_surround_enable": "启用",
   "setting_play_sound_effect_surround_speed": "环绕速度",
@@ -564,5 +564,5 @@
   "setting_play_sound_effect_remove_preset_title": "删除预设",
   "setting_play_sound_effect_remove_preset_message": "确定要删除预设“{name}”吗？",
   "setting_play_sound_effect_preset_limit": "最多只能保存 {num} 个自定义预设",
-  "setting_play_sound_effect_tip": "当前已接入桌面端的环境音效、10 段均衡器、升降调与 3D 环绕设置，iOS 原生 FLAC 与 TrackPlayer 链路都会生效；不同链路的实现方式仍有差异，环境音效与升降调的听感可能略有不同。"
+  "setting_play_sound_effect_tip": "当前已接入环境音效、10 段均衡器、升降调与 3D 环绕设置。Android 端使用系统 AudioEffect 处理均衡器、混响与环绕；不同设备对全局音效的支持不同，升降调在 Android 上可能不生效。"
 }

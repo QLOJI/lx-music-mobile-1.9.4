@@ -525,7 +525,7 @@
   "setting_play_sound_effect_environment_origin_gain": "Original Audio Gain",
   "setting_play_sound_effect_environment_effect_gain": "Effect Gain",
   "setting_play_sound_effect_pitch": "Pitch Shift",
-  "setting_play_sound_effect_pitch_tip": "This feature processes audio in real time, so it adds extra CPU load.\n\nOn slower devices, aggressive values may cause short crackles, tails, or stutter. If that happens, switch back to 1.00x or pause briefly before resuming playback.\n\nThe native iOS FLAC path and the TrackPlayer path are now tuned to stay as close to the desktop parameters as possible, but slight sound differences can still exist because the processing chains are different underneath.",
+  "setting_play_sound_effect_pitch_tip": "This feature processes audio in real time, so it adds extra CPU load.\n\nOn slower devices, aggressive values may cause short crackles, tails, or stutter. If that happens, switch back to 1.00x or pause briefly before resuming playback.\n\nAudio effect implementations differ between devices, so the perceived result may vary.",
   "setting_play_sound_effect_surround": "3D Surround (Headphones Required)",
   "setting_play_sound_effect_surround_enable": "Enable",
   "setting_play_sound_effect_surround_speed": "Rotation Speed",
@@ -564,5 +564,5 @@
   "setting_play_sound_effect_remove_preset_title": "Remove Preset",
   "setting_play_sound_effect_remove_preset_message": "Remove preset \"{name}\"?",
   "setting_play_sound_effect_preset_limit": "You can save up to {num} custom presets",
-  "setting_play_sound_effect_tip": "The desktop environment effects, 10-band EQ, pitch shift, and 3D surround settings are now wired into both the native iOS FLAC path and the TrackPlayer path. The implementations still differ between playback chains, so the environment and pitch-shift sound may vary slightly."
+  "setting_play_sound_effect_tip": "Environment effects, 10-band EQ, pitch shift, and 3D surround are wired in. Android uses the system AudioEffect chain for EQ, reverb, and surround. Support for global audio effects varies by device, and pitch shift may not take effect on Android."
 }
