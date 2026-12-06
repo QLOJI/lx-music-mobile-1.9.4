@@ -8,6 +8,7 @@ const equalizerAudioMixSwiftSource = fs.readFileSync(path.join(rootPath, 'patche
 const sharedIRKernelSource = fs.readFileSync(path.join(rootPath, 'ios/LxMusicMobile/LXSharedIRConvolutionKernel.hpp'), 'utf8')
 const sharedIRBridgeHeaderSource = fs.readFileSync(path.join(rootPath, 'patches/ios/LXSharedIRConvolutionBridge.h'), 'utf8')
 const sharedIRBridgeSource = fs.readFileSync(path.join(rootPath, 'patches/ios/LXSharedIRConvolutionBridge.mm'), 'utf8')
+const lxSoundEffectAudioProcessorSource = fs.readFileSync(path.join(rootPath, 'patches/android/LXSoundEffectAudioProcessor.java'), 'utf8')
 const lxAudioSessionSource = `package com.guichaguri.trackplayer.service;
 
 import android.content.Context;
@@ -928,6 +929,33 @@ import com.guichaguri.trackplayer.service.LXAudioSession;`,
       },
     ],
   },
+  {
+    filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/MusicManager.java',
+    changes: [
+      {
+        from: `import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;`,
+        to: `import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;`,
+      },
+      {
+        from: `        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(service);`,
+        to: `        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(service) {
+            @Override
+            protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(new AudioProcessor[]{ new LXSoundEffectAudioProcessor() })
+                    .build();
+            }
+        };`,
+      },
+    ],
+  },
 ]
 
 const patchFile = async({ filePath, changes }) => {
@@ -1186,8 +1214,12 @@ const patchTrackPlayerSoundEffectRefresh = async() => {
       filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/LXAudioSession.java',
       content: lxAudioSessionSource,
     })
+    await ensureFileContent({
+      filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/LXSoundEffectAudioProcessor.java',
+      content: lxSoundEffectAudioProcessorSource,
+    })
   } catch (err) {
-    console.error(`Ensure LXAudioSession.java failed: ${err.message}`)
+    console.error(`Ensure Android sound effect sources failed: ${err.message}`)
   }
   console.log('\nDependencies patch finished.\n')
 })()

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.audiofx.EnvironmentalReverb;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
@@ -42,10 +43,16 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private Equalizer equalizer;
   private PresetReverb reverb;
+  private EnvironmentalReverb environmentalReverb;
   private Virtualizer virtualizer;
   private boolean invalidated = false;
   private int sessionId = FALLBACK_SESSION_ID;
   private ReadableMap currentConfig;
+  private boolean softwareReverbEnabled = false;
+  private int softwareReverbPreset = 0;
+  private boolean softwarePannerEnabled = false;
+  private int softwarePannerSoundR = 5;
+  private boolean softwareDspWarned = false;
 
   private final BroadcastReceiver sessionReceiver = new BroadcastReceiver() {
     @Override
@@ -200,30 +207,72 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     String fileName = config.hasKey("fileName") && !config.isNull("fileName")
         ? config.getString("fileName")
         : "";
-    if (!enabled || fileName == null || fileName.isEmpty()) {
-      if (reverb != null) {
-        try {
-          reverb.setEnabled(false);
-        } catch (Throwable ignored) {
-          // ignore
-        }
+    softwareReverbEnabled = enabled && fileName != null && !fileName.isEmpty();
+    softwareReverbPreset = softwareReverbEnabled ? mapReverbPreset(fileName) : 0;
+    // 系统混响在部分车机上会被静默忽略，统一交给 PCM 处理器，避免双重混响。
+    if (reverb != null) {
+      try {
+        reverb.setEnabled(false);
+      } catch (Throwable ignored) {
+        // ignore
       }
-      return;
     }
-
-    ensureReverb();
-    if (reverb == null) return;
-
-    try {
-      reverb.setPreset(mapReverbPreset(fileName));
-      reverb.setEnabled(true);
-    } catch (Throwable err) {
-      Log.w(TAG, "PresetReverb failed: " + err.getMessage());
+    if (environmentalReverb != null) {
+      try {
+        environmentalReverb.setEnabled(false);
+      } catch (Throwable ignored) {
+        // ignore
+      }
     }
+    updateSoftwareDsp();
+  }
+
+  private void configureEnvironmentalReverb(String fileName) {
+    String name = fileName.toLowerCase();
+    long decayMs = 1800;
+    short roomLevel = -1600;
+    short reverbLevel = -500;
+    if (name.contains("church") || name.contains("largehall")) {
+      decayMs = 5200;
+      roomLevel = -900;
+      reverbLevel = -250;
+    } else if (name.contains("hall") || name.contains("matrix")) {
+      decayMs = 3600;
+      roomLevel = -1200;
+      reverbLevel = -350;
+    } else if (name.contains("cinema") || name.contains("dining") || name.contains("spring")) {
+      decayMs = 2800;
+      roomLevel = -1400;
+      reverbLevel = -450;
+    } else if (name.contains("restaurant") || name.contains("living")) {
+      decayMs = 2100;
+      roomLevel = -1700;
+      reverbLevel = -600;
+    } else if (name.contains("telephone")) {
+      decayMs = 650;
+      roomLevel = -2400;
+      reverbLevel = -900;
+    }
+    environmentalReverb.setDecayTime(decayMs);
+    environmentalReverb.setRoomLevel(roomLevel);
+    environmentalReverb.setReverbLevel(reverbLevel);
+    environmentalReverb.setDensity((short) 1000);
+    environmentalReverb.setDiffusion((short) 1000);
+    environmentalReverb.setDecayHFRatio((short) 850);
+    environmentalReverb.setDecayLFRatio((short) 950);
+    environmentalReverb.setReflectionsLevel((short) -1200);
+    environmentalReverb.setReflectionsDelay(20);
   }
 
   private void ensureReverb() {
-    if (reverb != null) return;
+    if (environmentalReverb != null || reverb != null) return;
+    try {
+      environmentalReverb = new EnvironmentalReverb(0, getEffectSessionId());
+      return;
+    } catch (Throwable err) {
+      Log.w(TAG, "EnvironmentalReverb unavailable: " + err.getMessage());
+      environmentalReverb = null;
+    }
     try {
       reverb = new PresetReverb(0, getEffectSessionId());
     } catch (Throwable err) {
@@ -248,28 +297,29 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private void applyPanner(ReadableMap config) {
     if (config == null) return;
 
-    boolean enabled = config.hasKey("enabled") && config.getBoolean("enabled");
-    if (!enabled) {
-      if (virtualizer != null) {
-        try {
-          virtualizer.setEnabled(false);
-        } catch (Throwable ignored) {
-          // ignore
-        }
+    softwarePannerEnabled = config.hasKey("enabled") && config.getBoolean("enabled");
+    softwarePannerSoundR = config.hasKey("soundR") ? config.getInt("soundR") : 5;
+    // 系统 Virtualizer 已废弃且车机经常不支持，统一走 PCM 立体声扩展。
+    if (virtualizer != null) {
+      try {
+        virtualizer.setEnabled(false);
+      } catch (Throwable ignored) {
+        // ignore
       }
-      return;
     }
+    updateSoftwareDsp();
+  }
 
-    ensureVirtualizer();
-    if (virtualizer == null) return;
-
+  private void updateSoftwareDsp() {
     try {
-      int soundR = config.hasKey("soundR") ? config.getInt("soundR") : 5;
-      short strength = (short) Math.max(0, Math.min(1000, soundR * 33));
-      virtualizer.setStrength(strength);
-      virtualizer.setEnabled(true);
+      Class<?> processor = Class.forName("com.guichaguri.trackplayer.service.LXSoundEffectAudioProcessor");
+      processor.getMethod("updateConfig", boolean.class, int.class, boolean.class, int.class)
+          .invoke(null, softwareReverbEnabled, softwareReverbPreset, softwarePannerEnabled, softwarePannerSoundR);
     } catch (Throwable err) {
-      Log.w(TAG, "Virtualizer failed: " + err.getMessage());
+      if (!softwareDspWarned) {
+        softwareDspWarned = true;
+        Log.w(TAG, "Software DSP unavailable: " + err.getMessage());
+      }
     }
   }
 
@@ -300,9 +350,11 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private void releaseEffects() {
     release(equalizer);
     release(reverb);
+    release(environmentalReverb);
     release(virtualizer);
     equalizer = null;
     reverb = null;
+    environmentalReverb = null;
     virtualizer = null;
   }
 
@@ -311,6 +363,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     try {
       if (effect instanceof Equalizer) ((Equalizer) effect).release();
       else if (effect instanceof PresetReverb) ((PresetReverb) effect).release();
+      else if (effect instanceof EnvironmentalReverb) ((EnvironmentalReverb) effect).release();
       else if (effect instanceof Virtualizer) ((Virtualizer) effect).release();
     } catch (Throwable ignored) {
       // ignore

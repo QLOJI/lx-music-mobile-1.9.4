@@ -16,6 +16,7 @@
 -keep class org.jaudiotagger.tag.** { *; }
 
 -keep class cn.toside.music.mobile.soundEffect.** { *; }
+-keep class com.guichaguri.trackplayer.** { *; }
 
 
 -keep public class com.dylanvann.fastimage.* {*;}
