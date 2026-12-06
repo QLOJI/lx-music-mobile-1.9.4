@@ -1,15 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
+import LxLyricPlayer, { type LxLyricLine } from './lxLyricPlayer'
 // import { getStore, subscribe } from '@/store'
-export type Line = Lines[number]
-type PlayHook = (line: number, text: string) => void
-type SetLyricHook = (lines: Lines) => void
+export type Line = (Lines[number] & { rawText?: string, words?: Array<{ startTime: number, duration: number, text: string }> }) | LxLyricLine
+type PlayerLines = Line[]
+type PlayHook = (line: number, text: string, wordIndex: number, wordProgress: number) => void
+type SetLyricHook = (lines: PlayerLines) => void
+
+const lxLyricTextRxp = /<\d+,\d+>/
 
 const lrcTools = {
   isInited: false,
   lrc: null as Lyric | null,
-  currentLineData: { line: 0, text: '' },
-  currentLines: [] as Lines,
+  lxLrc: null as LxLyricPlayer | null,
+  useLxPlayer: false,
+  currentLineData: { line: 0, text: '', wordIndex: -1, wordProgress: 0 },
+  currentLines: [] as PlayerLines,
   playHooks: [] as PlayHook[],
   setLyricHooks: [] as SetLyricHook[],
   isPlay: false,
@@ -26,23 +32,32 @@ const lrcTools = {
       onSetLyric: this.onSetLyric.bind(this),
       offset: 100, // offset time(ms), default is 150 ms
     })
+    this.lxLrc = new LxLyricPlayer({
+      onPlay: this.onPlay.bind(this),
+      onSetLyric: this.onSetLyric.bind(this),
+      offset: 100,
+    })
   },
-  onPlay(line: number, text: string) {
+  onPlay(line: number, text: string, wordIndex: number = -1, wordProgress: number = 0) {
     this.currentLineData.line = line
     // console.log(line)
     this.currentLineData.text = text
-    for (const hook of this.playHooks) hook(line, text)
+    this.currentLineData.wordIndex = wordIndex
+    this.currentLineData.wordProgress = wordProgress
+    for (const hook of this.playHooks) hook(line, text, wordIndex, wordProgress)
   },
-  onSetLyric(lines: Lines) {
+  onSetLyric(lines: PlayerLines) {
     this.currentLines = lines
     this.currentLineData.line = 0
     this.currentLineData.text = ''
-    for (const hook of this.playHooks) hook(-1, '')
+    this.currentLineData.wordIndex = -1
+    this.currentLineData.wordProgress = 0
+    for (const hook of this.playHooks) hook(-1, '', -1, 0)
     for (const hook of this.setLyricHooks) hook(lines)
   },
   addPlayHook(hook: PlayHook) {
     this.playHooks.push(hook)
-    hook(this.currentLineData.line, this.currentLineData.text)
+    hook(this.currentLineData.line, this.currentLineData.text, this.currentLineData.wordIndex, this.currentLineData.wordProgress)
   },
   removePlayHook(hook: PlayHook) {
     this.playHooks.splice(this.playHooks.indexOf(hook), 1)
@@ -54,11 +69,18 @@ const lrcTools = {
   removeSetLyricHook(hook: SetLyricHook) {
     this.setLyricHooks.splice(this.setLyricHooks.indexOf(hook), 1)
   },
+  stopPlayers() {
+    this.lrc?.pause()
+    this.lxLrc?.pause()
+  },
   setLyric() {
+    this.stopPlayers()
     const extendedLyrics = [] as string[]
     if (this.isShowTranslation && this.translationText) extendedLyrics.push(this.translationText)
     if (this.isShowRoma && this.romaText) extendedLyrics.push(this.romaText)
-    this.lrc!.setLyric(this.lyricText, extendedLyrics)
+    this.useLxPlayer = lxLyricTextRxp.test(this.lyricText)
+    if (this.useLxPlayer) this.lxLrc!.setLyric(this.lyricText, extendedLyrics)
+    else this.lrc!.setLyric(this.lyricText, extendedLyrics)
   },
 }
 
@@ -75,7 +97,8 @@ export const setLyric = (lyric: string, translation?: string, romalrc?: string) 
   lrcTools.setLyric()
 }
 export const setPlaybackRate = (playbackRate: number) => {
-  lrcTools.lrc!.setPlaybackRate(playbackRate)
+  if (lrcTools.useLxPlayer) lrcTools.lxLrc!.setPlaybackRate(playbackRate)
+  else lrcTools.lrc!.setPlaybackRate(playbackRate)
 }
 export const toggleTranslation = (isShow: boolean) => {
   lrcTools.isShowTranslation = isShow
@@ -90,12 +113,20 @@ export const toggleRoma = (isShow: boolean) => {
 export const play = (time: number) => {
   // console.log(time)
   lrcTools.isPlay = true
-  lrcTools.lrc!.play(time)
+  if (lrcTools.useLxPlayer) lrcTools.lxLrc!.play(time)
+  else lrcTools.lrc!.play(time)
 }
 export const pause = () => {
   // console.log('pause')
   lrcTools.isPlay = false
-  lrcTools.lrc!.pause()
+  lrcTools.stopPlayers()
+}
+
+export const onLyricPlay = (hook: PlayHook) => {
+  lrcTools.addPlayHook(hook)
+  return () => {
+    lrcTools.removePlayHook(hook)
+  }
 }
 
 // on lyric play hook
@@ -104,10 +135,10 @@ export const useLrcPlay = (autoUpdate = true) => {
   useEffect(() => {
     if (!autoUpdate) return
     const setLrcCallback: SetLyricHook = () => {
-      setLrcInfo({ line: 0, text: '' })
+      setLrcInfo({ line: 0, text: '', wordIndex: -1, wordProgress: 0 })
     }
-    const playCallback: PlayHook = (line, text) => {
-      setLrcInfo({ line, text })
+    const playCallback: PlayHook = (line, text, wordIndex, wordProgress) => {
+      setLrcInfo({ line, text, wordIndex, wordProgress })
     }
     lrcTools.addSetLyricHook(setLrcCallback)
     lrcTools.addPlayHook(playCallback)
@@ -121,11 +152,42 @@ export const useLrcPlay = (autoUpdate = true) => {
   return lrcInfo
 }
 
+// 仅当整行文本变化才更新（逐字(卡拉OK)歌词播放时同一行内每 50ms 都有 wordProgress 回调，
+// useLrcPlay 会因此 20Hz setState。此 hook 用 ref 记住上次已 setState 的 text，
+// 只在换行时才重渲染，适合只展示整行文本、不需要字级进度的场景(如首页迷你条状态文本)。
+export const useLrcPlayText = (autoUpdate = true) => {
+  const [lrcText, setLrcText] = useState({ text: lrcTools.currentLineData.text })
+  const textRef = useRef(lrcTools.currentLineData.text)
+  useEffect(() => {
+    if (!autoUpdate) return
+    const setLrcCallback: SetLyricHook = () => {
+      textRef.current = ''
+      setLrcText({ text: '' })
+    }
+    const playCallback: PlayHook = (line, text) => {
+      if (textRef.current == text) return
+      textRef.current = text
+      setLrcText({ text })
+    }
+    lrcTools.addSetLyricHook(setLrcCallback)
+    lrcTools.addPlayHook(playCallback)
+    const text = lrcTools.currentLineData.text
+    textRef.current = text
+    setLrcText({ text })
+    return () => {
+      lrcTools.removeSetLyricHook(setLrcCallback)
+      lrcTools.removePlayHook(playCallback)
+    }
+  }, [autoUpdate])
+
+  return lrcText
+}
+
 // on lyric set hook
 export const useLrcSet = () => {
-  const [lines, setLines] = useState<Lines>(lrcTools.currentLines)
+  const [lines, setLines] = useState<PlayerLines>(lrcTools.currentLines)
   useEffect(() => {
-    const callback = (lines: Lines) => {
+    const callback: SetLyricHook = (lines) => {
       setLines(lines)
     }
     lrcTools.addSetLyricHook(callback)
