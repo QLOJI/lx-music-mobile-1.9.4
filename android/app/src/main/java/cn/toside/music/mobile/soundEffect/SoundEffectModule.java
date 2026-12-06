@@ -1,8 +1,13 @@
 package cn.toside.music.mobile.soundEffect;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.PresetReverb;
 import android.media.audiofx.Virtualizer;
+import android.os.Build;
 import android.util.Log;
 
 import com.facebook.react.bridge.Promise;
@@ -22,12 +27,15 @@ import com.facebook.react.bridge.ReadableMap;
  * - 3D 环绕 -> Virtualizer
  * - 升降调 Android 系统 AudioEffect 不提供，保留设置但不处理
  *
- * AudioEffect 使用 session 0（全局输出混音），需要 MODIFY_AUDIO_SETTINGS 权限。
- * 部分设备/车机不开放全局效果，此时会静默跳过，不影响播放。
+ * AudioEffect 优先挂到 ExoPlayer 的真实 AudioTrack session（由 TrackPlayer 的
+ * LXAudioSession 广播过来），拿不到时才退回全局输出 mix。
+ * 需要 MODIFY_AUDIO_SETTINGS 权限；部分车机不开放音效时静默跳过，不影响播放。
  */
 public class SoundEffectModule extends ReactContextBaseJavaModule {
   private static final String TAG = "LXSoundEffect";
-  private static final int GLOBAL_SESSION_ID = 0;
+  private static final String ACTION_SESSION_CHANGED = "com.guichaguri.trackplayer.LX_AUDIO_SESSION_CHANGED";
+  private static final String EXTRA_SESSION_ID = "session_id";
+  private static final int FALLBACK_SESSION_ID = 0;
   private static final float[] EQ_FREQUENCIES = {
       31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f,
   };
@@ -36,9 +44,39 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private PresetReverb reverb;
   private Virtualizer virtualizer;
   private boolean invalidated = false;
+  private int sessionId = FALLBACK_SESSION_ID;
+  private ReadableMap currentConfig;
+
+  private final BroadcastReceiver sessionReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+      int nextSessionId = intent.getIntExtra(EXTRA_SESSION_ID, 0);
+      if (nextSessionId <= 0) return;
+      synchronized (SoundEffectModule.this) {
+        if (invalidated || nextSessionId == sessionId) return;
+        sessionId = nextSessionId;
+        releaseEffects();
+        if (currentConfig != null) applyConfig(currentConfig);
+      }
+    }
+  };
 
   public SoundEffectModule(ReactApplicationContext reactContext) {
     super(reactContext);
+    registerSessionReceiver(reactContext);
+  }
+
+  private void registerSessionReceiver(ReactApplicationContext context) {
+    try {
+      IntentFilter filter = new IntentFilter(ACTION_SESSION_CHANGED);
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.registerReceiver(sessionReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+      } else {
+        context.registerReceiver(sessionReceiver, filter);
+      }
+    } catch (Throwable err) {
+      Log.w(TAG, "register session receiver failed: " + err.getMessage());
+    }
   }
 
   @Override
@@ -50,17 +88,11 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   public void updateConfig(ReadableMap config, Promise promise) {
     synchronized (this) {
       if (!invalidated) {
+        currentConfig = config;
         try {
-          ReadableMap equalizerConfig = getMap(config, "equalizer");
-          ReadableMap convolutionConfig = getMap(config, "convolution");
-          ReadableMap pannerConfig = getMap(config, "panner");
-
-          applyEqualizer(equalizerConfig);
-          applyConvolution(convolutionConfig);
-          applyPanner(pannerConfig);
-          // pitchShifter 在 Android AudioEffect 中没有等价实现，忽略。
+          applyConfig(config);
         } catch (Throwable err) {
-          // 车机/部分 ROM 不允许全局音效，不要因此阻断播放。
+          // 车机/部分 ROM 不允许音效，不要因此阻断播放。
           Log.w(TAG, "updateConfig failed: " + err.getMessage());
         }
       }
@@ -80,6 +112,17 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
       }
       promise.resolve(null);
     }
+  }
+
+  private void applyConfig(ReadableMap config) {
+    ReadableMap equalizerConfig = getMap(config, "equalizer");
+    ReadableMap convolutionConfig = getMap(config, "convolution");
+    ReadableMap pannerConfig = getMap(config, "panner");
+
+    applyEqualizer(equalizerConfig);
+    applyConvolution(convolutionConfig);
+    applyPanner(pannerConfig);
+    // pitchShifter 在 Android AudioEffect 中没有等价实现，忽略。
   }
 
   private static ReadableMap getMap(ReadableMap map, String key) {
@@ -121,10 +164,14 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     equalizer.setEnabled(true);
   }
 
+  private int getEffectSessionId() {
+    return sessionId > 0 ? sessionId : FALLBACK_SESSION_ID;
+  }
+
   private void ensureEqualizer() {
     if (equalizer != null) return;
     try {
-      equalizer = new Equalizer(0, GLOBAL_SESSION_ID);
+      equalizer = new Equalizer(0, getEffectSessionId());
     } catch (Throwable err) {
       Log.w(TAG, "Equalizer unavailable: " + err.getMessage());
       equalizer = null;
@@ -178,7 +225,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private void ensureReverb() {
     if (reverb != null) return;
     try {
-      reverb = new PresetReverb(0, GLOBAL_SESSION_ID);
+      reverb = new PresetReverb(0, getEffectSessionId());
     } catch (Throwable err) {
       Log.w(TAG, "PresetReverb unavailable: " + err.getMessage());
       reverb = null;
@@ -230,7 +277,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   private void ensureVirtualizer() {
     if (virtualizer != null) return;
     try {
-      virtualizer = new Virtualizer(0, GLOBAL_SESSION_ID);
+      virtualizer = new Virtualizer(0, getEffectSessionId());
     } catch (Throwable err) {
       Log.w(TAG, "Virtualizer unavailable: " + err.getMessage());
       virtualizer = null;
@@ -241,13 +288,22 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
   public void onCatalystInstanceDestroy() {
     synchronized (this) {
       invalidated = true;
-      release(equalizer);
-      release(reverb);
-      release(virtualizer);
-      equalizer = null;
-      reverb = null;
-      virtualizer = null;
+      try {
+        getReactApplicationContext().unregisterReceiver(sessionReceiver);
+      } catch (Throwable ignored) {
+        // ignore
+      }
+      releaseEffects();
     }
+  }
+
+  private void releaseEffects() {
+    release(equalizer);
+    release(reverb);
+    release(virtualizer);
+    equalizer = null;
+    reverb = null;
+    virtualizer = null;
   }
 
   private static void release(Object effect) {

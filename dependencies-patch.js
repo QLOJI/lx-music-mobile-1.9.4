@@ -8,6 +8,37 @@ const equalizerAudioMixSwiftSource = fs.readFileSync(path.join(rootPath, 'patche
 const sharedIRKernelSource = fs.readFileSync(path.join(rootPath, 'ios/LxMusicMobile/LXSharedIRConvolutionKernel.hpp'), 'utf8')
 const sharedIRBridgeHeaderSource = fs.readFileSync(path.join(rootPath, 'patches/ios/LXSharedIRConvolutionBridge.h'), 'utf8')
 const sharedIRBridgeSource = fs.readFileSync(path.join(rootPath, 'patches/ios/LXSharedIRConvolutionBridge.mm'), 'utf8')
+const lxAudioSessionSource = `package com.guichaguri.trackplayer.service;
+
+import android.content.Context;
+import android.content.Intent;
+
+/**
+ * ExoPlayer 的 AudioTrack session id 只在播放器创建后才有值。
+ * 把 session id 通过同进程广播抛给 App 侧音效模块，避免它只能挂到全局 session 0。
+ */
+public final class LXAudioSession {
+  public static final String ACTION_SESSION_CHANGED = "com.guichaguri.trackplayer.LX_AUDIO_SESSION_CHANGED";
+  public static final String EXTRA_SESSION_ID = "session_id";
+
+  private static volatile int sessionId = 0;
+
+  private LXAudioSession() {}
+
+  public static int getSessionId() {
+    return sessionId;
+  }
+
+  public static void update(Context context, int id) {
+    if (id <= 0 || id == sessionId) return;
+    sessionId = id;
+    Intent intent = new Intent(ACTION_SESSION_CHANGED);
+    intent.setPackage(context.getPackageName());
+    intent.putExtra(EXTRA_SESSION_ID, id);
+    context.sendBroadcast(intent);
+  }
+}
+`
 
 /**
  * @typedef {{ from: string, to: string }} PatchChange
@@ -826,6 +857,77 @@ private let lxTrackPlayerLifecycleNotification = Notification.Name("LXTrackPlaye
       },
     ],
   },
+  {
+    filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/player/ExoPlayback.java',
+    changes: [
+      {
+        from: `import androidx.media3.exoplayer.ExoPlaybackException;
+import androidx.media3.exoplayer.metadata.MetadataOutput;`,
+        to: `import androidx.media3.exoplayer.ExoPlaybackException;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.metadata.MetadataOutput;
+
+import com.guichaguri.trackplayer.service.LXAudioSession;`,
+      },
+      {
+        from: `    public void initialize() {
+        player.addListener(this);
+    }`,
+        to: `    public void initialize() {
+        player.addListener(this);
+        syncAudioSession();
+    }
+
+    private void syncAudioSession() {
+        if (player instanceof ExoPlayer) {
+            LXAudioSession.update(context, ((ExoPlayer) player).getAudioSessionId());
+        }
+    }`,
+      },
+      {
+        from: `    private void handlePlaybackStateChange() {
+        int state = getState();`,
+        to: `    private void handlePlaybackStateChange() {
+        syncAudioSession();
+        int state = getState();`,
+      },
+      {
+        from: `    public void setRate(float rate) {
+        player.setPlaybackParameters(new PlaybackParameters(rate, player.getPlaybackParameters().pitch));
+    }`,
+        to: `    public void setRate(float rate) {
+        player.setPlaybackParameters(new PlaybackParameters(rate, player.getPlaybackParameters().pitch));
+    }
+
+    public void setPitch(float pitch) {
+        player.setPlaybackParameters(new PlaybackParameters(player.getPlaybackParameters().speed, pitch));
+    }`,
+      },
+    ],
+  },
+  {
+    filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/module/MusicModule.java',
+    changes: [
+      {
+        from: `    @ReactMethod
+    public void getRate(final Promise callback) {
+        waitForConnection(() -> callback.resolve(binder.getPlayback().getRate()));
+    }`,
+        to: `    @ReactMethod
+    public void getRate(final Promise callback) {
+        waitForConnection(() -> callback.resolve(binder.getPlayback().getRate()));
+    }
+
+    @ReactMethod
+    public void setPitch(final float pitch, final Promise callback) {
+        waitForConnection(() -> {
+            binder.getPlayback().setPitch(pitch);
+            callback.resolve(null);
+        });
+    }`,
+      },
+    ],
+  },
 ]
 
 const patchFile = async({ filePath, changes }) => {
@@ -1078,6 +1180,14 @@ const patchTrackPlayerSoundEffectRefresh = async() => {
     })
   } catch (err) {
     console.error(`Ensure shared IR bridge failed: ${err.message}`)
+  }
+  try {
+    await ensureFileContent({
+      filePath: 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/LXAudioSession.java',
+      content: lxAudioSessionSource,
+    })
+  } catch (err) {
+    console.error(`Ensure LXAudioSession.java failed: ${err.message}`)
   }
   console.log('\nDependencies patch finished.\n')
 })()
