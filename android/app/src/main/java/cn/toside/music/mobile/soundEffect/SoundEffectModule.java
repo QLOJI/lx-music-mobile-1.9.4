@@ -232,7 +232,7 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
 
   private void configureEnvironmentalReverb(String fileName) {
     String name = fileName.toLowerCase();
-    long decayMs = 2200;
+    int decayMs = 2200;
     short roomLevel = -1400;
     short reverbLevel = -450;
     if (name.contains("church")) {
@@ -262,7 +262,6 @@ public class SoundEffectModule extends ReactContextBaseJavaModule {
     environmentalReverb.setDensity((short) 1000);
     environmentalReverb.setDiffusion((short) 1000);
     environmentalReverb.setDecayHFRatio((short) 850);
-    environmentalReverb.setDecayLFRatio((short) 950);
     environmentalReverb.setReflectionsLevel((short) -1200);
     environmentalReverb.setReflectionsDelay(20);
   }
