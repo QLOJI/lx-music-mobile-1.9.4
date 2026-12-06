@@ -7,14 +7,22 @@ import { decodeName } from '../index'
  * @param {*} type
  */
 
-export const QUALITYS = ['flac24bit', 'flac', 'wav', 'ape', '320k', '192k', '128k']
+export const QUALITYS = ['master', 'atmos', 'flac24bit', 'flac', 'wav', 'ape', '320k', '192k', '128k']
 export const getMusicType = (info, type) => {
+  // 兼容旧设置中已取消的 atmosplus
+  if (type == 'atmosplus') type = 'atmos'
+  let startIndex = QUALITYS.indexOf(type)
+  if (startIndex < 0) startIndex = 0
+
   const list = global.lx.qualityList[info.source]
-  if (!list) return '128k'
-  if (!list.includes(type)) type = list[list.length - 1]
-  const rangeType = QUALITYS.slice(QUALITYS.indexOf(type))
-  for (const type of rangeType) {
-    if (info._types[type]) return type
+  const types = info._types || {}
+  // 先按曲目实际拥有的 _types 从所选档向下找；不同音源返回的档位可能不一致，
+  // 不能因为音源声明里没有 master/atmos 就直接掉到 128k。
+  for (const quality of QUALITYS.slice(startIndex)) {
+    if (types[quality] && (!list || list.includes(quality))) return quality
+  }
+  for (const quality of QUALITYS.slice(startIndex)) {
+    if (types[quality]) return quality
   }
   return '128k'
 }
