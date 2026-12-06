@@ -102,6 +102,9 @@ def verCode = npmPackageJson["versionCode"]
 def verName = npmPackageJson["version"]
 def applicationName = npmPackageJson["name"]
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def hasReleaseKeystore = project.hasProperty('MYAPP_UPLOAD_STORE_FILE') || keystorePropertiesFile.exists()
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
@@ -132,8 +135,7 @@ android {
                 storePassword MYAPP_UPLOAD_STORE_PASSWORD
                 keyAlias MYAPP_UPLOAD_KEY_ALIAS
                 keyPassword MYAPP_UPLOAD_KEY_PASSWORD
-            } else {
-                def keystorePropertiesFile = rootProject.file("keystore.properties")
+            } else if (keystorePropertiesFile.exists()) {
                 def keystoreProperties = new Properties()
                 keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
@@ -155,13 +157,11 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // 没有配置正式签名时回退到 debug 签名，方便直接构建可安装 APK。
+            // 正式发布前请配置 android/keystore.properties 或 MYAPP_UPLOAD_* 参数。
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-
-            signingConfig signingConfigs.release
         }
     }
 

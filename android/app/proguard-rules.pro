@@ -15,6 +15,8 @@
 
 -keep class org.jaudiotagger.tag.** { *; }
 
+-keep class cn.toside.music.mobile.soundEffect.** { *; }
+
 
 -keep public class com.dylanvann.fastimage.* {*;}
 -keep public class com.dylanvann.fastimage.** {*;}
