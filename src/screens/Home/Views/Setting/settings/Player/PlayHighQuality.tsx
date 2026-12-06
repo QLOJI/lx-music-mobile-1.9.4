@@ -7,7 +7,15 @@ import CheckBox from '@/components/common/CheckBox'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { TRY_QUALITYS_LIST } from '@/core/music/utils'
+
+const QUALITY_OPTIONS: Array<{ id: LX.Quality, name: string }> = [
+  { id: 'master', name: 'Master' },
+  { id: 'atmos', name: 'Atmos' },
+  { id: 'flac24bit', name: '24bit' },
+  { id: 'flac', name: 'SQ' },
+  { id: '320k', name: 'HQ' },
+  { id: '128k', name: '128K' },
+]
 
 const useActive = (id: LX.Quality) => {
   const q = useSettingValue('player.playQuality')
@@ -26,15 +34,12 @@ const Item = ({ id, name }: {
 
 export default memo(() => {
   const t = useI18n()
-  const playQualityList = useMemo(() => {
-    return [...TRY_QUALITYS_LIST, '128k'].reverse() as LX.Quality[]
-  }, [])
 
   return (
     <SubTitle title={t('setting_play_play_quality')}>
       <View style={styles.list}>
         {
-          playQualityList.map((q) => <Item name={q} id={q} key={q} />)
+          QUALITY_OPTIONS.map(({ id, name }) => <Item name={name} id={id} key={id} />)
         }
       </View>
     </SubTitle>
