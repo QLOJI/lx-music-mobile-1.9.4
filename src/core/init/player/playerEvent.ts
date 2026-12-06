@@ -1,4 +1,5 @@
-import { playNext, setMusicUrl } from '@/core/player/player'
+import { clearCurrentPlayQuality, getCurrentPlayQuality, playNext, setMusicUrl } from '@/core/player/player'
+import { getNextLowerQuality } from '@/core/music/utils'
 import { setStatusText } from '@/core/player/playStatus'
 import { getPosition, isEmpty, setStop } from '@/plugins/player'
 import { isActive } from '@/utils/tools'
@@ -29,7 +30,10 @@ export default () => {
         void playNext(true)
       } else {
         prevTimeoutId = playerState.musicInfo.id
-        if (playerState.playMusicInfo.musicInfo) setMusicUrl(playerState.playMusicInfo.musicInfo, true)
+        if (playerState.playMusicInfo.musicInfo) {
+          const fallbackQuality = getNextLowerQuality(getCurrentPlayQuality())
+          setMusicUrl(playerState.playMusicInfo.musicInfo, true, fallbackQuality ?? undefined)
+        }
       }
     }, 25000)
   }
@@ -90,7 +94,7 @@ export default () => {
     if (!playerState.musicInfo.id) return
     clearLoadingTimeout()
     if (global.lx.isPlayedStop) return
-    if (playerState.playMusicInfo.musicInfo && retryNum < 2) { // 若音频URL无效则尝试刷新2次URL
+    if (playerState.playMusicInfo.musicInfo && retryNum < 6) { // 若音频URL无效则尝试降级/刷新
       let musicInfo = playerState.playMusicInfo.musicInfo
       void getPosition().then((position) => {
         if (position) setNowPlayTime(position)
@@ -98,8 +102,15 @@ export default () => {
         // console.log(this.retryNum)
         if (playerState.playMusicInfo.musicInfo !== musicInfo) return
         retryNum++
-        setMusicUrl(playerState.playMusicInfo.musicInfo, true)
-        setStatusText(global.i18n.t('player__refresh_url'))
+        const fallbackQuality = getNextLowerQuality(getCurrentPlayQuality())
+        if (fallbackQuality) {
+          // Atmos/母带在部分播放器/设备上会拿到无法解码的流，失败后自动降一档
+          setMusicUrl(playerState.playMusicInfo.musicInfo, true, fallbackQuality)
+          setStatusText(global.i18n.t('player__refresh_url'))
+        } else {
+          setMusicUrl(playerState.playMusicInfo.musicInfo, true)
+          setStatusText(global.i18n.t('player__refresh_url'))
+        }
       })
       return
     }
@@ -117,6 +128,7 @@ export default () => {
   const handleSetPlayInfo = () => {
     retryNum = 0
     prevTimeoutId = null
+    clearCurrentPlayQuality()
     clearDelayNextTimeout()
     clearLoadingTimeout()
   }
