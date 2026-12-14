@@ -15,6 +15,7 @@ import cn.toside.music.mobile.lyric.LyricPackage;
 import cn.toside.music.mobile.soundEffect.SoundEffectPackage;
 import cn.toside.music.mobile.userApi.UserApiPackage;
 import cn.toside.music.mobile.utils.UtilsPackage;
+import cn.toside.music.mobile.visualizer.VisualizerPackage;
 
 public class MainApplication extends NavigationApplication {
 
@@ -37,6 +38,7 @@ public class MainApplication extends NavigationApplication {
           packages.add(new CryptoPackage());
           packages.add(new UserApiPackage());
           packages.add(new SoundEffectPackage());
+          packages.add(new VisualizerPackage());
           return packages;
         }
 

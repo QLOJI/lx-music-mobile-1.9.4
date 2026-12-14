@@ -16,6 +16,7 @@
 -keep class org.jaudiotagger.tag.** { *; }
 
 -keep class cn.toside.music.mobile.soundEffect.** { *; }
+-keep class cn.toside.music.mobile.visualizer.** { *; }
 -keep class com.guichaguri.trackplayer.** { *; }
 
 
