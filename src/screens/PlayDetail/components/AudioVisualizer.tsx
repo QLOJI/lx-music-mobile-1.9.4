@@ -15,7 +15,8 @@ const NativeAudioVisualizer = Platform.OS == 'android'
 
 /**
  * 播放详情页音频可视化，对应桌面端 renderer/components/common/AudioVisualizer.vue。
- * 画布铺满整个播放详情页，频谱柱从屏幕底部向上绘制。
+ * 画布铺满屏幕宽度并贴住屏幕底部，高度占屏幕下半部分（50%），
+ * 频谱柱最高只到封面下方区域。
  */
 export default () => {
   const theme = useTheme()
@@ -39,9 +40,10 @@ const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     left: 0,
-    top: 0,
     right: 0,
     bottom: 0,
+    width: '100%',
+    height: '50%',
     zIndex: 0,
   },
   canvas: {
