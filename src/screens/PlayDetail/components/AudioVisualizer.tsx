@@ -1,0 +1,54 @@
+import { Platform, requireNativeComponent, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { useTheme } from '@/store/theme/hook'
+import { useIsPlay } from '@/store/player/hook'
+import { useSettingValue } from '@/store/setting/hook'
+
+interface NativeAudioVisualizerProps {
+  color?: string
+  active?: boolean
+  style?: StyleProp<ViewStyle>
+}
+
+const NativeAudioVisualizer = Platform.OS == 'android'
+  ? requireNativeComponent<NativeAudioVisualizerProps>('LXAudioVisualizerView')
+  : null
+
+/**
+ * 播放详情页音频可视化，对应桌面端 renderer/components/common/AudioVisualizer.vue。
+ * 画布铺满整个播放详情页，频谱柱从屏幕底部向上绘制。
+ */
+export default () => {
+  const theme = useTheme()
+  const isPlay = useIsPlay()
+  const enable = useSettingValue('player.audioVisualization')
+
+  if (!NativeAudioVisualizer || !enable) return null
+
+  return (
+    <View pointerEvents="none" style={styles.container}>
+      <NativeAudioVisualizer
+        style={styles.canvas}
+        color={theme['c-primary-light-200-alpha-800']}
+        active={isPlay}
+      />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 0,
+  },
+  canvas: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+  },
+})
