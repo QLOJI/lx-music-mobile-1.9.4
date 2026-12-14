@@ -189,6 +189,11 @@ declare global {
       'player.isEnableAudioOffload': boolean
 
       /**
+       * 播放详情页是否显示音频可视化（实验性）
+       */
+      'player.audioVisualization': boolean
+
+      /**
        * 是否显示歌词翻译
        */
       'player.isShowLyricTranslation': boolean
